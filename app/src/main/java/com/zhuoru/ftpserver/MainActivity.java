@@ -21,6 +21,7 @@ import android.widget.Toast;
 import androidx.activity.OnBackPressedCallback;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
@@ -317,8 +318,13 @@ public class MainActivity extends AppCompatActivity {
         tvNetwork.setText(sb.toString());
     }
 
-    // ---- 账号密码记忆（Keystore 加密存储，失败时退回普通内部存储） ----
+    // ---- 账号密码记忆（Keystore 加密存储；加密不可用时不记住，绝不降级为明文） ----
 
+    /**
+     * 返回加密偏好设置；Keystore/加密初始化失败时返回 null。
+     * 注意：此处绝不退回明文存储——加密不可用时宁可"不记住"，也不把密码明文落盘。
+     */
+    @Nullable
     private SharedPreferences credsPrefs() {
         try {
             MasterKey key = new MasterKey.Builder(this)
@@ -328,13 +334,20 @@ public class MainActivity extends AppCompatActivity {
                     EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
                     EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
         } catch (Exception e) {
-            return getSharedPreferences(PREFS_NAME + "_plain", MODE_PRIVATE);
+            return null;
         }
     }
 
     private void loadSavedCredentials() {
+        // 清理旧版本在加密失败时可能写下的明文配置（历史遗留，现在绝不再写入）
+        getSharedPreferences(PREFS_NAME + "_plain", MODE_PRIVATE).edit().clear().apply();
+
+        SharedPreferences p = credsPrefs();
+        if (p == null) {
+            cbRemember.setChecked(false);
+            return;
+        }
         try {
-            SharedPreferences p = credsPrefs();
             boolean remember = p.getBoolean(KEY_REMEMBER, false);
             cbRemember.setChecked(remember);
             if (remember) {
@@ -343,23 +356,37 @@ public class MainActivity extends AppCompatActivity {
             }
         } catch (Exception ignored) {
             // 读取失败时不预填
+            cbRemember.setChecked(false);
         }
     }
 
     private void saveCredentials(String username, String password) {
+        SharedPreferences p = credsPrefs();
+        if (p == null) {
+            // 加密不可用：不保存密码，明确告知用户
+            cbRemember.setChecked(false);
+            toast("加密存储不可用，本次不记住密码");
+            return;
+        }
         try {
-            credsPrefs().edit()
+            p.edit()
                     .putBoolean(KEY_REMEMBER, true)
                     .putString(KEY_USERNAME, username)
                     .putString(KEY_PASSWORD, password)
                     .apply();
-        } catch (Exception ignored) {
+        } catch (Exception e) {
+            cbRemember.setChecked(false);
+            toast("密码保存失败：" + e.getMessage());
         }
     }
 
     private void clearCredentials() {
+        SharedPreferences p = credsPrefs();
+        if (p == null) {
+            return;
+        }
         try {
-            credsPrefs().edit()
+            p.edit()
                     .remove(KEY_USERNAME)
                     .remove(KEY_PASSWORD)
                     .putBoolean(KEY_REMEMBER, false)
