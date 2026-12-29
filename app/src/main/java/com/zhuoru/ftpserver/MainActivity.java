@@ -11,7 +11,6 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
-import android.os.LocaleList;
 import android.provider.Settings;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -27,6 +26,7 @@ import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
+import androidx.core.os.LocaleListCompat;
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
 
@@ -340,7 +340,7 @@ public class MainActivity extends AppCompatActivity {
 
     /** 当前界面是否为英文（应用内设置的优先，否则跟随系统语言） */
     private boolean isEnglishUi() {
-        LocaleList applied = AppCompatDelegate.getApplicationLocales();
+        LocaleListCompat applied = AppCompatDelegate.getApplicationLocales();
         if (!applied.isEmpty()) {
             return "en".equals(applied.get(0).getLanguage());
         }
@@ -350,7 +350,7 @@ public class MainActivity extends AppCompatActivity {
     /** 切换界面语言（Activity 会自动重建，设置会持久化） */
     private void toggleLanguage() {
         Locale next = isEnglishUi() ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH;
-        AppCompatDelegate.setApplicationLocales(new LocaleList(next));
+        AppCompatDelegate.setApplicationLocales(LocaleListCompat.create(next));
     }
 
     // ---- 账号密码记忆（Keystore 加密存储；加密不可用时不记住，绝不降级为明文） ----
