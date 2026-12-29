@@ -5,14 +5,15 @@ import android.content.ComponentName;
 import android.content.Context;
 import android.content.Intent;
 import android.content.ServiceConnection;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
 import android.provider.Settings;
-import android.text.InputType;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -23,15 +24,22 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
 import androidx.core.content.ContextCompat;
+import androidx.security.crypto.EncryptedSharedPreferences;
+import androidx.security.crypto.MasterKey;
 
 /**
  * 主界面：
  * - 显示 FTP 服务状态、本机局域网地址、共享目录；
- * - 设置用户名/密码并开启/关闭 FTP 服务（监听 TCP 3721）；
- * - 公网 IP 时提示需要在局域网使用；
+ * - 设置用户名/密码（可记住，Keystore 加密保存）并开启/关闭 FTP 服务（监听 TCP 3721）；
+ * - 本机 IP 不属于 192.168.0.0/16 时提示需要在局域网使用；
  * - 退出 App 时若服务仍在运行，提示先停止服务。
  */
 public class MainActivity extends AppCompatActivity {
+
+    private static final String PREFS_NAME = "ftp_credentials";
+    private static final String KEY_USERNAME = "username";
+    private static final String KEY_PASSWORD = "password";
+    private static final String KEY_REMEMBER = "remember";
 
     private TextView tvStatus;
     private TextView tvAddress;
@@ -39,6 +47,7 @@ public class MainActivity extends AppCompatActivity {
     private TextView tvRoot;
     private EditText etUsername;
     private EditText etPassword;
+    private CheckBox cbRemember;
     private Button btnToggle;
 
     private FtpService.LocalBinder binder;
@@ -100,13 +109,15 @@ public class MainActivity extends AppCompatActivity {
         tvRoot = findViewById(R.id.tv_root);
         etUsername = findViewById(R.id.et_username);
         etPassword = findViewById(R.id.et_password);
+        cbRemember = findViewById(R.id.cb_remember);
         btnToggle = findViewById(R.id.btn_toggle);
-
-        etPassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
 
         tvRoot.setText("共享目录：" + Environment.getExternalStorageDirectory().getAbsolutePath());
 
         btnToggle.setOnClickListener(v -> onToggleClick());
+
+        // 载入上次记住的账号密码
+        loadSavedCredentials();
 
         // 绑定 FTP 服务（获取运行状态）
         bindService(new Intent(this, FtpService.class), serviceConnection, Context.BIND_AUTO_CREATE);
@@ -178,17 +189,26 @@ public class MainActivity extends AppCompatActivity {
             return;
         }
 
-        // 私有网段检查：公网 IP 时提示需要在局域网使用
-        String privateIp = NetworkUtils.getPrivateIpv4();
-        if (privateIp == null) {
+        // 局域网检查：只允许 192.168.0.0/16 网段，其他一律视为非本地局域网
+        String lanIp = NetworkUtils.getLanIpv4();
+        if (lanIp == null) {
             String currentIp = NetworkUtils.getFirstIpv4();
             new AlertDialog.Builder(this)
                     .setTitle("需要在局域网使用")
                     .setMessage("当前手机 IP" + (currentIp != null ? "（" + currentIp + "）" : "")
-                            + " 不属于私有网段。\n\nFTP 服务只能在局域网内使用：\n192.168.x.x\n10.x.x.x\n172.16.x.x ~ 172.31.x.x\n\n请连接局域网（如家庭/办公 Wi-Fi）后重试。")
+                            + " 不属于 192.168.x.x 网段。\n\nFTP 服务只允许本地局域网 192.168.0.0/16 网段使用，"
+                            + "其他网段（10.x.x.x、172.16.x.x~172.31.x.x、公网）均视为非本地局域网。\n\n"
+                            + "请连接 192.168.x.x 的局域网（如家庭/办公 Wi-Fi）后重试。")
                     .setPositiveButton("知道了", null)
                     .show();
             return;
+        }
+
+        // 校验通过：按勾选情况记住/清除账号密码
+        if (cbRemember.isChecked()) {
+            saveCredentials(username, password);
+        } else {
+            clearCredentials();
         }
 
         pendingUser = username;
@@ -261,15 +281,16 @@ public class MainActivity extends AppCompatActivity {
         tvStatus.setText(running ? "状态：运行中" : "状态：未运行");
         tvStatus.setTextColor(running ? 0xFF2E7D32 : 0xFF999999);
 
-        String privateIp = NetworkUtils.getPrivateIpv4();
-        if (running && privateIp != null) {
-            tvAddress.setText("访问地址：ftp://" + privateIp + ":" + FtpServerManager.FTP_PORT);
+        String lanIp = NetworkUtils.getLanIpv4();
+        if (running && lanIp != null) {
+            tvAddress.setText("访问地址：ftp://" + lanIp + ":" + FtpServerManager.FTP_PORT);
         } else {
             tvAddress.setText("监听端口：TCP " + FtpServerManager.FTP_PORT);
         }
 
         etUsername.setEnabled(!running);
         etPassword.setEnabled(!running);
+        cbRemember.setEnabled(!running);
         btnToggle.setText(running ? "关闭 FTP 服务" : "开启 FTP 服务");
 
         if (error != null) {
@@ -283,17 +304,68 @@ public class MainActivity extends AppCompatActivity {
 
     private void refreshNetworkInfo() {
         String type = NetworkUtils.getNetworkTypeLabel(this);
-        String privateIp = NetworkUtils.getPrivateIpv4();
+        String lanIp = NetworkUtils.getLanIpv4();
         String firstIp = NetworkUtils.getFirstIpv4();
         StringBuilder sb = new StringBuilder("当前网络：").append(type);
-        if (privateIp != null) {
-            sb.append("  ·  本机 IP：").append(privateIp).append("（局域网）");
+        if (lanIp != null) {
+            sb.append("  ·  本机 IP：").append(lanIp).append("（192.168 局域网）");
         } else if (firstIp != null) {
-            sb.append("  ·  本机 IP：").append(firstIp).append("（非私有网段，需在局域网使用）");
+            sb.append("  ·  本机 IP：").append(firstIp).append("（非 192.168 局域网，需在局域网使用）");
         } else {
             sb.append("  ·  未获取到 IP");
         }
         tvNetwork.setText(sb.toString());
+    }
+
+    // ---- 账号密码记忆（Keystore 加密存储，失败时退回普通内部存储） ----
+
+    private SharedPreferences credsPrefs() {
+        try {
+            MasterKey key = new MasterKey.Builder(this)
+                    .setKeyScheme(MasterKey.KeyScheme.AES256_GCM)
+                    .build();
+            return EncryptedSharedPreferences.create(this, PREFS_NAME, key,
+                    EncryptedSharedPreferences.PrefKeyEncryptionScheme.AES256_SIV,
+                    EncryptedSharedPreferences.PrefValueEncryptionScheme.AES256_GCM);
+        } catch (Exception e) {
+            return getSharedPreferences(PREFS_NAME + "_plain", MODE_PRIVATE);
+        }
+    }
+
+    private void loadSavedCredentials() {
+        try {
+            SharedPreferences p = credsPrefs();
+            boolean remember = p.getBoolean(KEY_REMEMBER, false);
+            cbRemember.setChecked(remember);
+            if (remember) {
+                etUsername.setText(p.getString(KEY_USERNAME, ""));
+                etPassword.setText(p.getString(KEY_PASSWORD, ""));
+            }
+        } catch (Exception ignored) {
+            // 读取失败时不预填
+        }
+    }
+
+    private void saveCredentials(String username, String password) {
+        try {
+            credsPrefs().edit()
+                    .putBoolean(KEY_REMEMBER, true)
+                    .putString(KEY_USERNAME, username)
+                    .putString(KEY_PASSWORD, password)
+                    .apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void clearCredentials() {
+        try {
+            credsPrefs().edit()
+                    .remove(KEY_USERNAME)
+                    .remove(KEY_PASSWORD)
+                    .putBoolean(KEY_REMEMBER, false)
+                    .apply();
+        } catch (Exception ignored) {
+        }
     }
 
     private void toast(String msg) {

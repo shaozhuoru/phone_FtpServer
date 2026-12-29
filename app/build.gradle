@@ -55,4 +55,6 @@ dependencies {
     implementation 'com.google.android.material:material:1.11.0'
     // FTP 服务端（内嵌 Apache FtpServer + MINA）
     implementation 'org.apache.ftpserver:ftpserver-core:1.2.0'
+    // 账号密码加密存储（EncryptedSharedPreferences / Keystore）
+    implementation 'androidx.security:security-crypto:1.0.0'
 }

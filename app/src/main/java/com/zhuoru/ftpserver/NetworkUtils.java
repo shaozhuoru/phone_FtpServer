@@ -12,8 +12,8 @@ import android.net.Network;
 import android.net.NetworkCapabilities;
 
 /**
- * 网络工具类：检测手机本机 IP 是否属于三大私有网段。
- * 私有网段：192.168.0.0/16、10.0.0.0/8、172.16.0.0/12
+ * 网络工具类：检测手机本机 IP 是否属于本地局域网 192.168.0.0/16 网段。
+ * 只有 192.168.x.x 视为本地局域网，其他网段（含 10.x、172.16-31.x、公网）一律视为非本地局域网。
  */
 public final class NetworkUtils {
 
@@ -21,34 +21,21 @@ public final class NetworkUtils {
     }
 
     /**
-     * 判断一个 IPv4 地址是否属于三大私有网段之一。
+     * 判断一个 IPv4 地址是否属于 192.168.0.0/16 网段。
      */
-    public static boolean isPrivateIpv4(InetAddress address) {
+    public static boolean isLanIpv4(InetAddress address) {
         if (!(address instanceof Inet4Address)) {
             return false;
         }
         byte[] b = address.getAddress();
-        int first = b[0] & 0xFF;
-        int second = b[1] & 0xFF;
-        // 10.0.0.0/8
-        if (first == 10) {
-            return true;
-        }
-        // 192.168.0.0/16
-        if (first == 192 && second == 168) {
-            return true;
-        }
-        // 172.16.0.0/12  (172.16.x.x ~ 172.31.x.x)
-        if (first == 172 && second >= 16 && second <= 31) {
-            return true;
-        }
-        return false;
+        return (b[0] & 0xFF) == 192 && (b[1] & 0xFF) == 168;
     }
 
     /**
-     * 返回本机第一个私有网段 IPv4 地址；如果不存在（例如公网 IP），返回 null。
+     * 返回本机第一个 192.168.x.x 局域网 IPv4 地址；
+     * 如果不存在（例如 10.x、172.16-31.x 或公网 IP），返回 null。
      */
-    public static String getPrivateIpv4() {
+    public static String getLanIpv4() {
         try {
             for (NetworkInterface ifc : Collections.list(NetworkInterface.getNetworkInterfaces())) {
                 if (!ifc.isUp() || ifc.isLoopback()) {
@@ -56,19 +43,19 @@ public final class NetworkUtils {
                 }
                 for (InterfaceAddress addr : ifc.getInterfaceAddresses()) {
                     InetAddress a = addr.getAddress();
-                    if (isPrivateIpv4(a)) {
+                    if (isLanIpv4(a)) {
                         return a.getHostAddress();
                     }
                 }
             }
         } catch (Exception ignored) {
-            // 忽略枚举异常，视为无可用私有 IP
+            // 忽略枚举异常，视为无可用局域网 IP
         }
         return null;
     }
 
     /**
-     * 返回本机第一个非回环 IPv4 地址（可能为公网），用于提示用户当前 IP。
+     * 返回本机第一个非回环 IPv4 地址（可能为其他网段或公网），用于提示用户当前 IP。
      */
     public static String getFirstIpv4() {
         try {

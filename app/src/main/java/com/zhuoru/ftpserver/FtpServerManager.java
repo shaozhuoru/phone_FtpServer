@@ -12,8 +12,8 @@ import org.apache.ftpserver.listener.ListenerFactory;
  *
  * 要点：
  * - 监听 TCP 3721 端口；
- * - 通过 RemoteIpFilter 白名单限制：只允许三大私有网段的客户端连接
- *   （192.168.0.0/16、10.0.0.0/8、172.16.0.0/12），公网来源直接断开；
+ * - 通过 RemoteIpFilter 白名单限制：只允许 192.168.0.0/16 网段的客户端连接，
+ *   其他网段（含 10.x、172.16-31.x、公网）一律视为非本地局域网，直接断开；
  * - 文件系统根目录由用户 homeDirectory 指定。
  */
 public class FtpServerManager {
@@ -37,15 +37,13 @@ public class FtpServerManager {
 
         FtpServerFactory serverFactory = new FtpServerFactory();
 
-        // ---- 监听器：端口 3721 + 私有网段 IP 白名单 ----
+        // ---- 监听器：端口 3721 + 192.168.0.0/16 网段 IP 白名单 ----
         ListenerFactory listenerFactory = new ListenerFactory();
         listenerFactory.setPort(FTP_PORT);
         listenerFactory.setIdleTimeout(IDLE_TIMEOUT_SECONDS);
 
         RemoteIpFilter ipFilter = new RemoteIpFilter(IpFilterType.ALLOW);
         ipFilter.add("192.168.0.0/16");
-        ipFilter.add("10.0.0.0/8");
-        ipFilter.add("172.16.0.0/12");
         listenerFactory.setSessionFilter(ipFilter);
 
         serverFactory.addListener("default", listenerFactory.createListener());

@@ -5,12 +5,15 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.Context;
 import android.content.Intent;
 import android.content.pm.ServiceInfo;
+import android.net.wifi.WifiManager;
 import android.os.Binder;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.PowerManager;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
@@ -37,6 +40,11 @@ public class FtpService extends Service {
 
     private final FtpServerManager manager = new FtpServerManager();
     private UiListener uiListener;
+
+    // 黑屏保活：WifiLock 防止 Wi-Fi 射频进入省电休眠（否则锁屏后局域网访问不通），
+    // PartialWakeLock 防止 CPU 深度挂起。仅在 FTP 服务运行期间持有。
+    private WifiManager.WifiLock wifiLock;
+    private PowerManager.WakeLock wakeLock;
 
     private final LocalBinder binder = new LocalBinder();
 
@@ -102,6 +110,7 @@ public class FtpService extends Service {
         }
         try {
             manager.start(username.trim(), password, rootDir);
+            acquireKeepAliveLocks();
             notifyUi(true, null);
         } catch (Exception e) {
             notifyUi(false, "启动 FTP 服务失败：" + e.getMessage());
@@ -112,9 +121,49 @@ public class FtpService extends Service {
 
     private void stopFtpServer() {
         manager.stop();
+        releaseKeepAliveLocks();
         notifyUi(false, null);
         stopForegroundCompat();
         stopSelf();
+    }
+
+    private void acquireKeepAliveLocks() {
+        try {
+            WifiManager wm = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
+            if (wm != null && wifiLock == null) {
+                wifiLock = wm.createWifiLock(
+                        WifiManager.WIFI_MODE_FULL_HIGH_PERF, "FtpServer:WifiLock");
+                wifiLock.setReferenceCounted(false);
+                wifiLock.acquire();
+            }
+        } catch (Exception ignored) {
+        }
+        try {
+            PowerManager pm = (PowerManager) getApplicationContext().getSystemService(Context.POWER_SERVICE);
+            if (pm != null && wakeLock == null) {
+                wakeLock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "FtpServer:WakeLock");
+                wakeLock.setReferenceCounted(false);
+                wakeLock.acquire();
+            }
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void releaseKeepAliveLocks() {
+        try {
+            if (wifiLock != null && wifiLock.isHeld()) {
+                wifiLock.release();
+            }
+        } catch (Exception ignored) {
+        }
+        wifiLock = null;
+        try {
+            if (wakeLock != null && wakeLock.isHeld()) {
+                wakeLock.release();
+            }
+        } catch (Exception ignored) {
+        }
+        wakeLock = null;
     }
 
     private void notifyUi(boolean running, String error) {
@@ -136,7 +185,7 @@ public class FtpService extends Service {
     }
 
     private void showRunningNotification(String username, String rootDir) {
-        String ip = NetworkUtils.getPrivateIpv4();
+        String ip = NetworkUtils.getLanIpv4();
         String address = ip != null ? "ftp://" + ip + ":" + FtpServerManager.FTP_PORT : "端口 " + FtpServerManager.FTP_PORT;
 
         Intent openIntent = new Intent(this, MainActivity.class);
@@ -178,6 +227,7 @@ public class FtpService extends Service {
     @Override
     public void onDestroy() {
         manager.stop();
+        releaseKeepAliveLocks();
         uiListener = null;
         super.onDestroy();
     }
