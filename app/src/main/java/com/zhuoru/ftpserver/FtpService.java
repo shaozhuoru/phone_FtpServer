@@ -1,0 +1,181 @@
+package com.zhuoru.ftpserver;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Environment;
+import android.os.IBinder;
+
+import androidx.annotation.Nullable;
+import androidx.core.app.NotificationCompat;
+import androidx.core.app.ServiceCompat;
+import androidx.core.content.ContextCompat;
+
+/**
+ * 前台服务：承载内嵌 FTP 服务的生命周期，
+ * 保证 App 在息屏/退到后台时 FTP 服务仍然可用。
+ */
+public class FtpService extends Service {
+
+    public static final String ACTION_START = "com.zhuoru.ftpserver.action.START";
+    public static final String ACTION_STOP = "com.zhuoru.ftpserver.action.STOP";
+    public static final String EXTRA_USERNAME = "extra_username";
+    public static final String EXTRA_PASSWORD = "extra_password";
+
+    private static final int NOTIFICATION_ID = 1001;
+    private static final String CHANNEL_ID = "ftp_server_channel";
+    private static final String CHANNEL_NAME = "FTP 服务";
+
+    /** UI 状态回调（由 Activity 通过 Binder 设置） */
+    public interface UiListener {
+        void onFtpStateChanged(boolean running, @Nullable String errorMessage);
+    }
+
+    private final FtpServerManager manager = new FtpServerManager();
+    private UiListener uiListener;
+
+    private final LocalBinder binder = new LocalBinder();
+
+    public class LocalBinder extends Binder {
+        public FtpService getService() {
+            return FtpService.this;
+        }
+
+        public void setUiListener(UiListener listener) {
+            uiListener = listener;
+            if (listener != null) {
+                listener.onFtpStateChanged(manager.isRunning(), null);
+            }
+        }
+
+        public boolean isRunning() {
+            return manager.isRunning();
+        }
+
+        public void stopServer() {
+            stopFtpServer();
+        }
+    }
+
+    @Nullable
+    @Override
+    public IBinder onBind(Intent intent) {
+        return binder;
+    }
+
+    @Override
+    public void onCreate() {
+        super.onCreate();
+        createNotificationChannel();
+    }
+
+    @Override
+    public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent != null ? intent.getAction() : null;
+        if (ACTION_STOP.equals(action)) {
+            stopFtpServer();
+        } else if (ACTION_START.equals(action)) {
+            String username = intent.getStringExtra(EXTRA_USERNAME);
+            String password = intent.getStringExtra(EXTRA_PASSWORD);
+            startFtpServer(username, password);
+        }
+        // 进程被杀后不自动重启（用户退出 App 前应已停止服务）
+        return START_NOT_STICKY;
+    }
+
+    private void startFtpServer(String username, String password) {
+        // 先进入前台（Android 8+ 要求 startForegroundService 后必须尽快 startForeground），
+        // 再校验参数、启动服务
+        String safeName = (username != null && !username.trim().isEmpty()) ? username.trim() : "(未设置)";
+        String rootDir = Environment.getExternalStorageDirectory().getAbsolutePath();
+        showRunningNotification(safeName, rootDir);
+
+        if (username == null || username.trim().isEmpty() || password == null) {
+            notifyUi(false, "用户名或密码为空，无法启动 FTP 服务");
+            stopForegroundCompat();
+            stopSelf();
+            return;
+        }
+        try {
+            manager.start(username.trim(), password, rootDir);
+            notifyUi(true, null);
+        } catch (Exception e) {
+            notifyUi(false, "启动 FTP 服务失败：" + e.getMessage());
+            stopForegroundCompat();
+            stopSelf();
+        }
+    }
+
+    private void stopFtpServer() {
+        manager.stop();
+        notifyUi(false, null);
+        stopForegroundCompat();
+        stopSelf();
+    }
+
+    private void notifyUi(boolean running, String error) {
+        if (uiListener != null) {
+            uiListener.onFtpStateChanged(running, error);
+        }
+    }
+
+    private void createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            NotificationManager nm = getSystemService(NotificationManager.class);
+            if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
+                NotificationChannel channel = new NotificationChannel(
+                        CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW);
+                channel.setDescription("FTP 服务运行状态");
+                nm.createNotificationChannel(channel);
+            }
+        }
+    }
+
+    private void showRunningNotification(String username, String rootDir) {
+        String ip = NetworkUtils.getPrivateIpv4();
+        String address = ip != null ? "ftp://" + ip + ":" + FtpServerManager.FTP_PORT : "端口 " + FtpServerManager.FTP_PORT;
+
+        Intent openIntent = new Intent(this, MainActivity.class);
+        openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
+        PendingIntent contentIntent = PendingIntent.getActivity(
+                this, 0, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Intent stopIntent = new Intent(this, FtpService.class);
+        stopIntent.setAction(ACTION_STOP);
+        PendingIntent stopPendingIntent = PendingIntent.getService(
+                this, 1, stopIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT | PendingIntent.FLAG_IMMUTABLE);
+
+        Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
+                .setSmallIcon(R.drawable.ic_stat_ftp)
+                .setContentTitle("FTP 服务运行中")
+                .setContentText(address + "  ·  用户：" + username)
+                .setStyle(new NotificationCompat.BigTextStyle()
+                        .bigText(address + "\n用户：" + username + "\n共享目录：" + rootDir))
+                .setContentIntent(contentIntent)
+                .addAction(0, "停止服务", stopPendingIntent)
+                .setOngoing(true)
+                .build();
+
+        // minSdk 25：ServiceCompat 在低版本上自动忽略 foregroundServiceType 参数
+        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+    }
+
+    private void stopForegroundCompat() {
+        stopForeground(STOP_FOREGROUND_REMOVE);
+    }
+
+    @Override
+    public void onDestroy() {
+        manager.stop();
+        uiListener = null;
+        super.onDestroy();
+    }
+}

@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">手机FTP服务</string>
+    <string name="app_title">手机 FTP 服务</string>
+    <string name="status_stopped">状态：未运行</string>
+    <string name="listen_port">监听端口：TCP 3721</string>
+    <string name="network_unknown">当前网络：未知</string>
+    <string name="share_root">共享目录：</string>
+    <string name="account_settings">FTP 账号设置（启动时填写）</string>
+    <string name="hint_username">用户名</string>
+    <string name="hint_password">密码</string>
+    <string name="password_rule">密码规则：长度 ≥ 8 位，且必须包含大写字母、小写字母、数字和符号的组合</string>
+    <string name="btn_start">开启 FTP 服务</string>
+    <string name="usage_tip">使用说明：开启服务后，在局域网内的电脑等资源管理器或 FTP 客户端中访问“访问地址”，输入上面设置的用户名和密码即可上传/下载手机存储中的文件。仅允许局域网（私有网段）设备连接。</string>
+</resources>
