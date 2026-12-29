@@ -56,5 +56,6 @@ dependencies {
     // FTP 服务端（内嵌 Apache FtpServer + MINA）
     implementation 'org.apache.ftpserver:ftpserver-core:1.2.0'
     // 账号密码加密存储（EncryptedSharedPreferences / Keystore）
-    implementation 'androidx.security:security-crypto:1.0.0'
+    // 注意：稳定版 1.0.0 只有旧的 MasterKeys 类，MasterKey（Builder 模式）从 1.1.0-alpha 起才有，故用 1.1.0-alpha06
+    implementation 'androidx.security:security-crypto:1.1.0-alpha06'
 }
