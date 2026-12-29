@@ -78,7 +78,7 @@ public class SingleUserManager implements UserManager {
                 password = "";
             }
             if (user != null
-                    && user.isEnabled()
+                    && user.getEnabled()
                     && user.getName().equals(name)
                     && user.getPassword() != null
                     && user.getPassword().equals(password)) {
