@@ -1,8 +1,11 @@
 package com.zhuoru.ftpserver;
 
+import android.content.Context;
+
 /**
  * FTP 密码规则校验：
- * 长度大于等于 8 位，且必须是英文字母大写、小写、数字、符号的组合。
+ * 长度大于等于 8 位，且必须是英文字母大小写、数字、符号的组合。
+ * 错误提示按当前界面语言（Context）返回本地化文案。
  */
 public final class PasswordValidator {
 
@@ -12,11 +15,11 @@ public final class PasswordValidator {
     /**
      * 校验密码。
      *
-     * @return null 表示校验通过；否则返回错误提示信息。
+     * @return null 表示通过；否则返回本地化的错误提示信息
      */
-    public static String validate(String password) {
+    public static String validate(Context context, String password) {
         if (password == null || password.length() < 8) {
-            return "密码长度必须大于等于 8 位";
+            return context.getString(R.string.pwd_err_short);
         }
         boolean hasLower = false;
         boolean hasUpper = false;
@@ -35,7 +38,7 @@ public final class PasswordValidator {
             }
         }
         if (!hasLower || !hasUpper || !hasDigit || !hasSymbol) {
-            return "密码必须是英文字母大小写、数字、符号的组合（四类字符都需包含）";
+            return context.getString(R.string.pwd_err_mix);
         }
         return null;
     }

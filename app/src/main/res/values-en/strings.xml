@@ -1,0 +1,78 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Phone FTP Server</string>
+    <string name="app_title">Phone FTP Server</string>
+
+    <!-- Status -->
+    <string name="status_stopped">Status: Stopped</string>
+    <string name="status_running">Status: Running</string>
+    <string name="status_running_readonly">Status: Running (read-only)</string>
+    <string name="listen_port">Listening port: TCP 3721</string>
+    <string name="address_format">Access address: ftp://%1$s:%2$d</string>
+    <string name="network_label">Current network: %1$s</string>
+    <string name="ip_lan">Local IP: %1$s (192.168 LAN)</string>
+    <string name="ip_non_lan">Local IP: %1$s (not a 192.168 LAN; LAN use required)</string>
+    <string name="ip_none">No IP address obtained</string>
+    <string name="ip_paren">" (%1$s)"</string>
+    <string name="network_unknown">Current network: Unknown</string>
+    <string name="net_wifi">Wi-Fi</string>
+    <string name="net_cellular">Mobile data</string>
+    <string name="net_wired">Ethernet</string>
+    <string name="net_other">Other network</string>
+    <string name="net_unknown">Unknown</string>
+    <string name="net_none">No network</string>
+    <string name="share_root">"Shared directory: "</string>
+
+    <!-- Account -->
+    <string name="account_settings">FTP account settings (enter before starting)</string>
+    <string name="hint_username">Username</string>
+    <string name="hint_password">Password</string>
+<string name="password_rule">Password rule: at least 8 characters, combining uppercase letters, lowercase letters, digits and symbols</string>
+    <string name="remember_password">Remember password (auto-filled next launch, stored encrypted)</string>
+    <string name="readonly_mode">Read-only mode (clients can browse/download only; no upload, delete, rename or create directory)</string>
+    <string name="btn_start">Start FTP server</string>
+    <string name="btn_stop">Stop FTP server</string>
+    <string name="usage_tip">Usage: after starting the server, open the access address above from a device on the same LAN (File Explorer or any FTP client) and sign in with the username and password above to upload/download files from the phone storage. Only 192.168.x.x LAN devices are allowed; while running, the service holds Wi-Fi/CPU keep-alive locks so it stays reachable with the screen off (at the cost of extra battery drain).</string>
+
+    <!-- Dialogs -->
+    <string name="dlg_exit_title">FTP server is running</string>
+    <string name="dlg_exit_msg">The FTP server must be stopped before exiting the app.\nStop the server and exit?</string>
+    <string name="btn_stop_exit">Stop and exit</string>
+    <string name="btn_cancel">Cancel</string>
+    <string name="dlg_stop_title">Stop FTP server</string>
+    <string name="dlg_stop_msg">Are you sure you want to stop the FTP server?</string>
+    <string name="btn_stop_confirm">Stop</string>
+    <string name="dlg_pwd_title">Password does not meet the rule</string>
+    <string name="dlg_pwd_msg">%1$s\n\nRule: at least 8 characters, combining uppercase letters, lowercase letters, digits and symbols.</string>
+    <string name="dlg_lan_title">LAN use required</string>
+    <string name="dlg_lan_msg">The phone IP%1$s is not in the 192.168.x.x range.\n\nThe FTP server may only be used on the local 192.168.0.0/16 LAN; all other ranges (10.x.x.x, 172.16.x.x~172.31.x.x, public IPs) are treated as non-LAN.\n\nPlease connect to a 192.168.x.x LAN (e.g. home/office Wi-Fi) and try again.</string>
+    <string name="dlg_start_failed_title">Start failed</string>
+    <string name="btn_ok">OK</string>
+
+    <!-- Password rule errors -->
+    <string name="pwd_err_short">Password must be at least 8 characters long</string>
+    <string name="pwd_err_mix">Password must combine uppercase letters, lowercase letters, digits and symbols (all four classes required)</string>
+
+    <!-- Hints -->
+    <string name="err_no_username">Please enter an FTP username</string>
+    <string name="toast_no_storage">Storage permission not granted; cannot share phone storage</string>
+    <string name="toast_no_manage_storage">"All files access" permission not granted; cannot share phone storage</string>
+    <string name="toast_no_settings_page">Cannot open the permission settings page; please grant "All files access" in system settings</string>
+    <string name="toast_enc_unavailable">Encrypted storage unavailable; password not remembered this time</string>
+    <string name="toast_save_failed">Failed to save password: %1$s</string>
+
+    <!-- Service / notification -->
+    <string name="notif_channel_name">FTP Server</string>
+    <string name="notif_channel_desc">FTP server running status</string>
+    <string name="notif_title">FTP server running</string>
+    <string name="notif_user">User: %1$s</string>
+    <string name="notif_mode_readonly">Mode: read-only</string>
+    <string name="notif_mode_readwrite">Mode: read-write</string>
+    <string name="notif_root">Shared directory: %1$s</string>
+    <string name="notif_not_set">(not set)</string>
+    <string name="notif_port_only">Port %1$d</string>
+    <string name="notif_action_stop">Stop server</string>
+    <string name="err_empty_creds">Username or password is empty; cannot start the FTP server</string>
+    <string name="err_start_failed">Failed to start FTP server: %1$s</string>
+    <string name="err_no_lan_ip">The phone has no 192.168.x.x LAN IP; cannot start the FTP server</string>
+</resources>

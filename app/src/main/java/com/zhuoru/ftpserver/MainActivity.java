@@ -11,6 +11,7 @@ import android.net.Uri;
 import android.os.Build;
 import android.os.Environment;
 import android.os.IBinder;
+import android.os.LocaleList;
 import android.provider.Settings;
 import android.widget.Button;
 import android.widget.CheckBox;
@@ -24,16 +25,21 @@ import androidx.activity.result.contract.ActivityResultContracts;
 import androidx.annotation.Nullable;
 import androidx.appcompat.app.AlertDialog;
 import androidx.appcompat.app.AppCompatActivity;
+import androidx.appcompat.app.AppCompatDelegate;
 import androidx.core.content.ContextCompat;
 import androidx.security.crypto.EncryptedSharedPreferences;
 import androidx.security.crypto.MasterKey;
+
+import java.util.Locale;
 
 /**
  * 主界面：
  * - 显示 FTP 服务状态、本机局域网地址、共享目录；
  * - 设置用户名/密码（可记住，Keystore 加密保存）并开启/关闭 FTP 服务（监听 TCP 3721）；
+ * - 可选只读模式：客户端只能浏览/下载，禁止一切写操作；
  * - 本机 IP 不属于 192.168.0.0/16 时提示需要在局域网使用；
- * - 退出 App 时若服务仍在运行，提示先停止服务。
+ * - 退出 App 时若服务仍在运行，提示先停止服务；
+ * - 右上角“中文/English”按钮切换界面语言。
  */
 public class MainActivity extends AppCompatActivity {
 
@@ -51,6 +57,7 @@ public class MainActivity extends AppCompatActivity {
     private CheckBox cbRemember;
     private CheckBox cbReadonly;
     private Button btnToggle;
+    private Button btnLang;
 
     private FtpService.LocalBinder binder;
     private boolean pendingStart;
@@ -65,7 +72,7 @@ public class MainActivity extends AppCompatActivity {
                     proceedPermissions();
                 } else {
                     pendingStart = false;
-                    toast("未授予存储权限，无法共享手机存储");
+                    toast(getString(R.string.toast_no_storage));
                 }
             });
 
@@ -77,7 +84,7 @@ public class MainActivity extends AppCompatActivity {
                     proceedPermissions();
                 } else {
                     pendingStart = false;
-                    toast("未授予“管理所有文件”权限，无法共享手机存储");
+                    toast(getString(R.string.toast_no_manage_storage));
                 }
             });
 
@@ -115,7 +122,13 @@ public class MainActivity extends AppCompatActivity {
         cbReadonly = findViewById(R.id.cb_readonly);
         btnToggle = findViewById(R.id.btn_toggle);
 
-        tvRoot.setText("共享目录：" + Environment.getExternalStorageDirectory().getAbsolutePath());
+        // 语言切换按钮：显示“切换到的语言”名称（语言自名称无需翻译）
+        btnLang = findViewById(R.id.btn_lang);
+        btnLang.setText(isEnglishUi() ? "中文" : "English");
+        btnLang.setOnClickListener(v -> toggleLanguage());
+
+        tvRoot.setText(getString(R.string.share_root)
+                + Environment.getExternalStorageDirectory().getAbsolutePath());
 
         btnToggle.setOnClickListener(v -> onToggleClick());
 
@@ -131,13 +144,13 @@ public class MainActivity extends AppCompatActivity {
             public void handleOnBackPressed() {
                 if (binder != null && binder.isRunning()) {
                     new AlertDialog.Builder(MainActivity.this)
-                            .setTitle("FTP 服务正在运行")
-                            .setMessage("退出 App 前需要先把 FTP 服务停掉。\n是否停止服务并退出？")
-                            .setPositiveButton("停止并退出", (d, w) -> {
+                            .setTitle(R.string.dlg_exit_title)
+                            .setMessage(R.string.dlg_exit_msg)
+                            .setPositiveButton(R.string.btn_stop_exit, (d, w) -> {
                                 binder.stopServer();
                                 finish();
                             })
-                            .setNegativeButton("取消", null)
+                            .setNegativeButton(R.string.btn_cancel, null)
                             .show();
                 } else {
                     finish();
@@ -165,10 +178,10 @@ public class MainActivity extends AppCompatActivity {
     private void onToggleClick() {
         if (binder != null && binder.isRunning()) {
             new AlertDialog.Builder(this)
-                    .setTitle("关闭 FTP 服务")
-                    .setMessage("确定要关闭 FTP 服务吗？")
-                    .setPositiveButton("关闭", (d, w) -> binder.stopServer())
-                    .setNegativeButton("取消", null)
+                    .setTitle(R.string.dlg_stop_title)
+                    .setMessage(R.string.dlg_stop_msg)
+                    .setPositiveButton(R.string.btn_stop_confirm, (d, w) -> binder.stopServer())
+                    .setNegativeButton(R.string.btn_cancel, null)
                     .show();
             return;
         }
@@ -177,17 +190,17 @@ public class MainActivity extends AppCompatActivity {
         String password = etPassword.getText().toString();
 
         if (username.isEmpty()) {
-            toast("请输入 FTP 用户名");
+            toast(getString(R.string.err_no_username));
             return;
         }
 
         // 密码规则校验
-        String pwdError = PasswordValidator.validate(password);
+        String pwdError = PasswordValidator.validate(this, password);
         if (pwdError != null) {
             new AlertDialog.Builder(this)
-                    .setTitle("密码不符合规则")
-                    .setMessage(pwdError + "\n\n规则：长度大于等于 8 位，且必须是英文字母大小写、数字、符号的组合。")
-                    .setPositiveButton("知道了", null)
+                    .setTitle(R.string.dlg_pwd_title)
+                    .setMessage(getString(R.string.dlg_pwd_msg, pwdError))
+                    .setPositiveButton(R.string.btn_ok, null)
                     .show();
             return;
         }
@@ -196,13 +209,11 @@ public class MainActivity extends AppCompatActivity {
         String lanIp = NetworkUtils.getLanIpv4();
         if (lanIp == null) {
             String currentIp = NetworkUtils.getFirstIpv4();
+            String ipPart = currentIp != null ? getString(R.string.ip_paren, currentIp) : "";
             new AlertDialog.Builder(this)
-                    .setTitle("需要在局域网使用")
-                    .setMessage("当前手机 IP" + (currentIp != null ? "（" + currentIp + "）" : "")
-                            + " 不属于 192.168.x.x 网段。\n\nFTP 服务只允许本地局域网 192.168.0.0/16 网段使用，"
-                            + "其他网段（10.x.x.x、172.16.x.x~172.31.x.x、公网）均视为非本地局域网。\n\n"
-                            + "请连接 192.168.x.x 的局域网（如家庭/办公 Wi-Fi）后重试。")
-                    .setPositiveButton("知道了", null)
+                    .setTitle(R.string.dlg_lan_title)
+                    .setMessage(getString(R.string.dlg_lan_msg, ipPart))
+                    .setPositiveButton(R.string.btn_ok, null)
                     .show();
             return;
         }
@@ -263,7 +274,7 @@ public class MainActivity extends AppCompatActivity {
                         new Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION));
             } catch (Exception e2) {
                 pendingStart = false;
-                toast("无法打开权限设置页，请在系统设置中授予“所有文件访问”权限");
+                toast(getString(R.string.toast_no_settings_page));
             }
         }
     }
@@ -283,28 +294,28 @@ public class MainActivity extends AppCompatActivity {
     /** FTP 服务状态回调（主线程） */
     private void updateFtpUi(boolean running, String error) {
         tvStatus.setText(running
-                ? (cbReadonly.isChecked() ? "状态：运行中（只读）" : "状态：运行中")
-                : "状态：未运行");
+                ? (cbReadonly.isChecked() ? R.string.status_running_readonly : R.string.status_running)
+                : R.string.status_stopped);
         tvStatus.setTextColor(running ? 0xFF2E7D32 : 0xFF999999);
 
         String lanIp = NetworkUtils.getLanIpv4();
         if (running && lanIp != null) {
-            tvAddress.setText("访问地址：ftp://" + lanIp + ":" + FtpServerManager.FTP_PORT);
+            tvAddress.setText(getString(R.string.address_format, lanIp, FtpServerManager.FTP_PORT));
         } else {
-            tvAddress.setText("监听端口：TCP " + FtpServerManager.FTP_PORT);
+            tvAddress.setText(R.string.listen_port);
         }
 
         etUsername.setEnabled(!running);
         etPassword.setEnabled(!running);
         cbRemember.setEnabled(!running);
         cbReadonly.setEnabled(!running);
-        btnToggle.setText(running ? "关闭 FTP 服务" : "开启 FTP 服务");
+        btnToggle.setText(running ? R.string.btn_stop : R.string.btn_start);
 
         if (error != null) {
             new AlertDialog.Builder(this)
-                    .setTitle("启动失败")
+                    .setTitle(R.string.dlg_start_failed_title)
                     .setMessage(error)
-                    .setPositiveButton("知道了", null)
+                    .setPositiveButton(R.string.btn_ok, null)
                     .show();
         }
     }
@@ -313,15 +324,33 @@ public class MainActivity extends AppCompatActivity {
         String type = NetworkUtils.getNetworkTypeLabel(this);
         String lanIp = NetworkUtils.getLanIpv4();
         String firstIp = NetworkUtils.getFirstIpv4();
-        StringBuilder sb = new StringBuilder("当前网络：").append(type);
+        StringBuilder sb = new StringBuilder(getString(R.string.network_label, type));
+        sb.append(" · ");
         if (lanIp != null) {
-            sb.append("  ·  本机 IP：").append(lanIp).append("（192.168 局域网）");
+            sb.append(getString(R.string.ip_lan, lanIp));
         } else if (firstIp != null) {
-            sb.append("  ·  本机 IP：").append(firstIp).append("（非 192.168 局域网，需在局域网使用）");
+            sb.append(getString(R.string.ip_non_lan, firstIp));
         } else {
-            sb.append("  ·  未获取到 IP");
+            sb.append(getString(R.string.ip_none));
         }
         tvNetwork.setText(sb.toString());
+    }
+
+    // ---- 中文/English 切换 ----
+
+    /** 当前界面是否为英文（应用内设置的优先，否则跟随系统语言） */
+    private boolean isEnglishUi() {
+        LocaleList applied = AppCompatDelegate.getApplicationLocales();
+        if (!applied.isEmpty()) {
+            return "en".equals(applied.get(0).getLanguage());
+        }
+        return "en".equals(Locale.getDefault().getLanguage());
+    }
+
+    /** 切换界面语言（Activity 会自动重建，设置会持久化） */
+    private void toggleLanguage() {
+        Locale next = isEnglishUi() ? Locale.SIMPLIFIED_CHINESE : Locale.ENGLISH;
+        AppCompatDelegate.setApplicationLocales(new LocaleList(next));
     }
 
     // ---- 账号密码记忆（Keystore 加密存储；加密不可用时不记住，绝不降级为明文） ----
@@ -371,7 +400,7 @@ public class MainActivity extends AppCompatActivity {
         if (p == null) {
             // 加密不可用：不保存密码，明确告知用户
             cbRemember.setChecked(false);
-            toast("加密存储不可用，本次不记住密码");
+            toast(getString(R.string.toast_enc_unavailable));
             return;
         }
         try {
@@ -382,7 +411,7 @@ public class MainActivity extends AppCompatActivity {
                     .apply();
         } catch (Exception e) {
             cbRemember.setChecked(false);
-            toast("密码保存失败：" + e.getMessage());
+            toast(getString(R.string.toast_save_failed, String.valueOf(e.getMessage())));
         }
     }
 

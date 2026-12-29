@@ -83,28 +83,28 @@ public final class NetworkUtils {
             ConnectivityManager cm = (ConnectivityManager) context.getApplicationContext()
                     .getSystemService(Context.CONNECTIVITY_SERVICE);
             if (cm == null) {
-                return "未知";
+                return context.getString(R.string.net_unknown);
             }
             Network network = cm.getActiveNetwork();
             if (network == null) {
-                return "无网络";
+                return context.getString(R.string.net_none);
             }
             NetworkCapabilities caps = cm.getNetworkCapabilities(network);
             if (caps == null) {
-                return "未知";
+                return context.getString(R.string.net_unknown);
             }
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)) {
-                return "Wi-Fi";
+                return context.getString(R.string.net_wifi);
             }
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)) {
-                return "移动数据";
+                return context.getString(R.string.net_cellular);
             }
             if (caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET)) {
-                return "有线网络";
+                return context.getString(R.string.net_wired);
             }
-            return "其他网络";
+            return context.getString(R.string.net_other);
         } catch (Exception e) {
-            return "未知";
+            return context.getString(R.string.net_unknown);
         }
     }
 }

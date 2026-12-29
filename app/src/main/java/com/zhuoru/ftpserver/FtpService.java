@@ -32,7 +32,6 @@ public class FtpService extends Service {
 
     private static final int NOTIFICATION_ID = 1001;
     private static final String CHANNEL_ID = "ftp_server_channel";
-    private static final String CHANNEL_NAME = "FTP 服务";
 
     /** UI 状态回调（由 Activity 通过 Binder 设置） */
     public interface UiListener {
@@ -100,12 +99,18 @@ public class FtpService extends Service {
     private void startFtpServer(String username, String password, boolean readOnly) {
         // 先进入前台（Android 8+ 要求 startForegroundService 后必须尽快 startForeground），
         // 再校验参数、启动服务
-        String safeName = (username != null && !username.trim().isEmpty()) ? username.trim() : "(未设置)";
+        String safeName = (username != null && !username.trim().isEmpty()) ? username.trim() : getString(R.string.notif_not_set);
         String rootDir = Environment.getExternalStorageDirectory().getAbsolutePath();
         showRunningNotification(safeName, rootDir, readOnly);
 
         if (username == null || username.trim().isEmpty() || password == null) {
-            notifyUi(false, "用户名或密码为空，无法启动 FTP 服务");
+            notifyUi(false, getString(R.string.err_empty_creds));
+            stopForegroundCompat();
+            stopSelf();
+            return;
+        }
+        if (NetworkUtils.getLanIpv4() == null) {
+            notifyUi(false, getString(R.string.err_no_lan_ip));
             stopForegroundCompat();
             stopSelf();
             return;
@@ -115,7 +120,7 @@ public class FtpService extends Service {
             acquireKeepAliveLocks();
             notifyUi(true, null);
         } catch (Exception e) {
-            notifyUi(false, "启动 FTP 服务失败：" + e.getMessage());
+            notifyUi(false, getString(R.string.err_start_failed, String.valueOf(e.getMessage())));
             stopForegroundCompat();
             stopSelf();
         }
@@ -179,8 +184,9 @@ public class FtpService extends Service {
             NotificationManager nm = getSystemService(NotificationManager.class);
             if (nm != null && nm.getNotificationChannel(CHANNEL_ID) == null) {
                 NotificationChannel channel = new NotificationChannel(
-                        CHANNEL_ID, CHANNEL_NAME, NotificationManager.IMPORTANCE_LOW);
-                channel.setDescription("FTP 服务运行状态");
+                        CHANNEL_ID, getString(R.string.notif_channel_name),
+                        NotificationManager.IMPORTANCE_LOW);
+                channel.setDescription(getString(R.string.notif_channel_desc));
                 nm.createNotificationChannel(channel);
             }
         }
@@ -188,7 +194,8 @@ public class FtpService extends Service {
 
     private void showRunningNotification(String username, String rootDir, boolean readOnly) {
         String ip = NetworkUtils.getLanIpv4();
-        String address = ip != null ? "ftp://" + ip + ":" + FtpServerManager.FTP_PORT : "端口 " + FtpServerManager.FTP_PORT;
+        String address = ip != null ? "ftp://" + ip + ":" + FtpServerManager.FTP_PORT
+                : getString(R.string.notif_port_only, FtpServerManager.FTP_PORT);
 
         Intent openIntent = new Intent(this, MainActivity.class);
         openIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
@@ -204,13 +211,14 @@ public class FtpService extends Service {
 
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(R.drawable.ic_stat_ftp)
-                .setContentTitle("FTP 服务运行中")
-                .setContentText(address + "  ·  用户：" + username)
+                .setContentTitle(getString(R.string.notif_title))
+                .setContentText(address + " · " + getString(R.string.notif_user, username))
                 .setStyle(new NotificationCompat.BigTextStyle()
-                        .bigText(address + "\n用户：" + username + "\n模式：" + (readOnly ? "只读" : "读写")
-                                + "\n共享目录：" + rootDir))
+                        .bigText(address + "\n" + getString(R.string.notif_user, username)
+                                + "\n" + getString(readOnly ? R.string.notif_mode_readonly : R.string.notif_mode_readwrite)
+                                + "\n" + getString(R.string.notif_root, rootDir)))
                 .setContentIntent(contentIntent)
-                .addAction(0, "停止服务", stopPendingIntent)
+                .addAction(0, getString(R.string.notif_action_stop), stopPendingIntent)
                 .setOngoing(true)
                 .build();
 

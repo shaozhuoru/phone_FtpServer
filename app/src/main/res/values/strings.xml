@@ -2,16 +2,77 @@
 <resources>
     <string name="app_name">手机FTP服务</string>
     <string name="app_title">手机 FTP 服务</string>
+
+    <!-- 状态区 -->
     <string name="status_stopped">状态：未运行</string>
+    <string name="status_running">状态：运行中</string>
+    <string name="status_running_readonly">状态：运行中（只读）</string>
     <string name="listen_port">监听端口：TCP 3721</string>
+    <string name="address_format">访问地址：ftp://%1$s:%2$d</string>
+    <string name="network_label">当前网络：%1$s</string>
+    <string name="ip_lan">本机 IP：%1$s（192.168 局域网）</string>
+    <string name="ip_non_lan">本机 IP：%1$s（非 192.168 局域网，需在局域网使用）</string>
+    <string name="ip_none">未获取到 IP</string>
+    <string name="ip_paren">（%1$s）</string>
     <string name="network_unknown">当前网络：未知</string>
+    <string name="net_wifi">Wi-Fi</string>
+    <string name="net_cellular">移动数据</string>
+    <string name="net_wired">有线网络</string>
+    <string name="net_other">其他网络</string>
+    <string name="net_unknown">未知</string>
+    <string name="net_none">无网络</string>
     <string name="share_root">共享目录：</string>
+
+    <!-- 账号设置区 -->
     <string name="account_settings">FTP 账号设置（启动时填写）</string>
     <string name="hint_username">用户名</string>
     <string name="hint_password">密码</string>
     <string name="password_rule">密码规则：长度 ≥ 8 位，且必须包含大写字母、小写字母、数字和符号的组合</string>
-    <string name="btn_start">开启 FTP 服务</string>
     <string name="remember_password">记住密码（下次打开自动填入，加密保存）</string>
     <string name="readonly_mode">只读模式（客户端只能浏览/下载，不能上传、删除、改名、新建目录）</string>
-    <string name="usage_tip">使用说明：开启服务后，在局域网内的电脑等资源管理器或 FTP 客户端中访问“访问地址”，输入上面设置的用户名和密码即可上传/下载手机存储中的文件。仅允许 192.168.x.x 局域网设备连接；服务运行期间持有 Wi-Fi/CPU 保活锁，黑屏后仍可访问（会增加耗电）。</string>
+    <string name="btn_start">开启 FTP 服务</string>
+    <string name="btn_stop">关闭 FTP 服务</string>
+    <string name="usage_tip">使用说明：开启服务后，在局域网内的电脑等设备资源管理器或 FTP 客户端中访问“访问地址”，输入上面设置的用户名和密码即可上传/下载手机存储中的文件。仅允许 192.168.x.x 局域网设备连接；服务运行期间持有 Wi-Fi/CPU 保活锁，黑屏后仍可访问（会增加耗电）。</string>
+
+    <!-- 对话框 -->
+    <string name="dlg_exit_title">FTP 服务正在运行</string>
+    <string name="dlg_exit_msg">退出 App 前需要先把 FTP 服务停掉。\n是否停止服务并退出？</string>
+    <string name="btn_stop_exit">停止并退出</string>
+    <string name="btn_cancel">取消</string>
+    <string name="dlg_stop_title">关闭 FTP 服务</string>
+    <string name="dlg_stop_msg">确定要关闭 FTP 服务吗？</string>
+    <string name="btn_stop_confirm">关闭</string>
+    <string name="dlg_pwd_title">密码不符合规则</string>
+    <string name="dlg_pwd_msg">%1$s\n\n规则：长度大于等于 8 位，且必须是英文字母大小写、数字、符号的组合。</string>
+    <string name="dlg_lan_title">需要在局域网使用</string>
+    <string name="dlg_lan_msg">当前手机 IP%1$s 不属于 192.168.x.x 网段。\n\nFTP 服务只允许本地局域网 192.168.0.0/16 网段使用，其他网段（10.x.x.x、172.16.x.x~172.31.x.x、公网）均视为非本地局域网。\n\n请连接 192.168.x.x 的局域网（如家庭/办公 Wi-Fi）后重试。</string>
+    <string name="dlg_start_failed_title">启动失败</string>
+    <string name="btn_ok">知道了</string>
+
+    <!-- 密码规则错误 -->
+    <string name="pwd_err_short">密码长度必须大于等于 8 位</string>
+    <string name="pwd_err_mix">密码必须是英文字母大小写、数字、符号的组合（四类字符都需包含）</string>
+
+    <!-- 提示 -->
+    <string name="err_no_username">请输入 FTP 用户名</string>
+    <string name="toast_no_storage">未授予存储权限，无法共享手机存储</string>
+    <string name="toast_no_manage_storage">未授予“管理所有文件”权限，无法共享手机存储</string>
+    <string name="toast_no_settings_page">无法打开权限设置页，请在系统设置中授予“所有文件访问”权限</string>
+    <string name="toast_enc_unavailable">加密存储不可用，本次不记住密码</string>
+    <string name="toast_save_failed">密码保存失败：%1$s</string>
+
+    <!-- 服务 / 通知 -->
+    <string name="notif_channel_name">FTP 服务</string>
+    <string name="notif_channel_desc">FTP 服务运行状态</string>
+    <string name="notif_title">FTP 服务运行中</string>
+    <string name="notif_user">用户：%1$s</string>
+    <string name="notif_mode_readonly">模式：只读</string>
+    <string name="notif_mode_readwrite">模式：读写</string>
+    <string name="notif_root">共享目录：%1$s</string>
+    <string name="notif_not_set">（未设置）</string>
+    <string name="notif_port_only">端口 %1$d</string>
+    <string name="notif_action_stop">停止服务</string>
+    <string name="err_empty_creds">用户名或密码为空，无法启动 FTP 服务</string>
+    <string name="err_start_failed">启动 FTP 服务失败：%1$s</string>
+    <string name="err_no_lan_ip">手机当前没有 192.168.x.x 局域网 IP，无法启动 FTP 服务</string>
 </resources>
