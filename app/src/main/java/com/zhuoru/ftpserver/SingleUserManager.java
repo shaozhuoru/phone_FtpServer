@@ -18,12 +18,14 @@ import org.apache.ftpserver.usermanager.impl.WritePermission;
 /**
  * 内存版单用户 UserManager：
  * 用户名/密码只保存在内存中（App 启动 FTP 服务时由用户输入），不落盘。
+ * 只读模式（readOnly=true）下不授予 WritePermission：
+ * 上传/追加/删除/改名/新建/删除目录等写操作全部被拒绝（550/450）。
  */
 public class SingleUserManager implements UserManager {
 
     private User user;
 
-    public SingleUserManager(String username, String password, String homeDirectory) {
+    public SingleUserManager(String username, String password, String homeDirectory, boolean readOnly) {
         BaseUser u = new BaseUser();
         u.setName(username);
         u.setPassword(password);
@@ -32,7 +34,10 @@ public class SingleUserManager implements UserManager {
         u.setMaxIdleTime(0); // 不限制空闲时间（空闲超时由 Listener 控制）
 
         List<Authority> authorities = new ArrayList<>();
-        authorities.add(new WritePermission());                    // 允许上传/删除/新建目录等写操作
+        if (!readOnly) {
+            // 写权限：上传/追加/删除/改名/新建/删除目录均经 WritePermission 检查
+            authorities.add(new WritePermission());
+        }
         authorities.add(new ConcurrentLoginPermission(0, 0));      // 0 = 不限制并发登录数
         authorities.add(new TransferRatePermission(0, 0));         // 0 = 不限制传输速率
         u.setAuthorities(authorities);

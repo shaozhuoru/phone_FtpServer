@@ -49,6 +49,7 @@ public class MainActivity extends AppCompatActivity {
     private EditText etUsername;
     private EditText etPassword;
     private CheckBox cbRemember;
+    private CheckBox cbReadonly;
     private Button btnToggle;
 
     private FtpService.LocalBinder binder;
@@ -111,6 +112,7 @@ public class MainActivity extends AppCompatActivity {
         etUsername = findViewById(R.id.et_username);
         etPassword = findViewById(R.id.et_password);
         cbRemember = findViewById(R.id.cb_remember);
+        cbReadonly = findViewById(R.id.cb_readonly);
         btnToggle = findViewById(R.id.btn_toggle);
 
         tvRoot.setText("共享目录：" + Environment.getExternalStorageDirectory().getAbsolutePath());
@@ -272,6 +274,7 @@ public class MainActivity extends AppCompatActivity {
         intent.setAction(FtpService.ACTION_START);
         intent.putExtra(FtpService.EXTRA_USERNAME, pendingUser);
         intent.putExtra(FtpService.EXTRA_PASSWORD, pendingPass);
+        intent.putExtra(FtpService.EXTRA_READONLY, cbReadonly.isChecked());
         pendingUser = null;
         pendingPass = null;
         ContextCompat.startForegroundService(this, intent);
@@ -279,7 +282,9 @@ public class MainActivity extends AppCompatActivity {
 
     /** FTP 服务状态回调（主线程） */
     private void updateFtpUi(boolean running, String error) {
-        tvStatus.setText(running ? "状态：运行中" : "状态：未运行");
+        tvStatus.setText(running
+                ? (cbReadonly.isChecked() ? "状态：运行中（只读）" : "状态：运行中")
+                : "状态：未运行");
         tvStatus.setTextColor(running ? 0xFF2E7D32 : 0xFF999999);
 
         String lanIp = NetworkUtils.getLanIpv4();
@@ -292,6 +297,7 @@ public class MainActivity extends AppCompatActivity {
         etUsername.setEnabled(!running);
         etPassword.setEnabled(!running);
         cbRemember.setEnabled(!running);
+        cbReadonly.setEnabled(!running);
         btnToggle.setText(running ? "关闭 FTP 服务" : "开启 FTP 服务");
 
         if (error != null) {

@@ -28,6 +28,7 @@ public class FtpService extends Service {
     public static final String ACTION_STOP = "com.zhuoru.ftpserver.action.STOP";
     public static final String EXTRA_USERNAME = "extra_username";
     public static final String EXTRA_PASSWORD = "extra_password";
+    public static final String EXTRA_READONLY = "extra_readonly";
 
     private static final int NOTIFICATION_ID = 1001;
     private static final String CHANNEL_ID = "ftp_server_channel";
@@ -89,18 +90,19 @@ public class FtpService extends Service {
         } else if (ACTION_START.equals(action)) {
             String username = intent.getStringExtra(EXTRA_USERNAME);
             String password = intent.getStringExtra(EXTRA_PASSWORD);
-            startFtpServer(username, password);
+            boolean readOnly = intent.getBooleanExtra(EXTRA_READONLY, false);
+            startFtpServer(username, password, readOnly);
         }
         // 进程被杀后不自动重启（用户退出 App 前应已停止服务）
         return START_NOT_STICKY;
     }
 
-    private void startFtpServer(String username, String password) {
+    private void startFtpServer(String username, String password, boolean readOnly) {
         // 先进入前台（Android 8+ 要求 startForegroundService 后必须尽快 startForeground），
         // 再校验参数、启动服务
         String safeName = (username != null && !username.trim().isEmpty()) ? username.trim() : "(未设置)";
         String rootDir = Environment.getExternalStorageDirectory().getAbsolutePath();
-        showRunningNotification(safeName, rootDir);
+        showRunningNotification(safeName, rootDir, readOnly);
 
         if (username == null || username.trim().isEmpty() || password == null) {
             notifyUi(false, "用户名或密码为空，无法启动 FTP 服务");
@@ -109,7 +111,7 @@ public class FtpService extends Service {
             return;
         }
         try {
-            manager.start(username.trim(), password, rootDir);
+            manager.start(username.trim(), password, rootDir, readOnly);
             acquireKeepAliveLocks();
             notifyUi(true, null);
         } catch (Exception e) {
@@ -184,7 +186,7 @@ public class FtpService extends Service {
         }
     }
 
-    private void showRunningNotification(String username, String rootDir) {
+    private void showRunningNotification(String username, String rootDir, boolean readOnly) {
         String ip = NetworkUtils.getLanIpv4();
         String address = ip != null ? "ftp://" + ip + ":" + FtpServerManager.FTP_PORT : "端口 " + FtpServerManager.FTP_PORT;
 
@@ -205,7 +207,8 @@ public class FtpService extends Service {
                 .setContentTitle("FTP 服务运行中")
                 .setContentText(address + "  ·  用户：" + username)
                 .setStyle(new NotificationCompat.BigTextStyle()
-                        .bigText(address + "\n用户：" + username + "\n共享目录：" + rootDir))
+                        .bigText(address + "\n用户：" + username + "\n模式：" + (readOnly ? "只读" : "读写")
+                                + "\n共享目录：" + rootDir))
                 .setContentIntent(contentIntent)
                 .addAction(0, "停止服务", stopPendingIntent)
                 .setOngoing(true)

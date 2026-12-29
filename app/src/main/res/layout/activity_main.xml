@@ -117,6 +117,14 @@
             android:text="@string/remember_password"
             android:textSize="14sp" />
 
+        <CheckBox
+            android:id="@+id/cb_readonly"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="4dp"
+            android:text="@string/readonly_mode"
+            android:textSize="14sp" />
+
         <Button
             android:id="@+id/btn_toggle"
             android:layout_width="match_parent"

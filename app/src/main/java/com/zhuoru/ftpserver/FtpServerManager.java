@@ -33,8 +33,9 @@ public class FtpServerManager {
      * @param username FTP 用户名
      * @param password FTP 密码（已通过校验）
      * @param rootDir  共享根目录（手机存储路径）
+     * @param readOnly 只读模式：不授予写权限，客户端只能浏览/下载
      */
-    public synchronized void start(String username, String password, String rootDir) throws Exception {
+    public synchronized void start(String username, String password, String rootDir, boolean readOnly) throws Exception {
         stopQuietly();
 
         // 只绑定本机 192.168.x.x 局域网 IP：3721 端口不在 10.x、蜂窝等其他接口上监听
@@ -57,8 +58,8 @@ public class FtpServerManager {
 
         serverFactory.addListener("default", listenerFactory.createListener());
 
-        // ---- 用户（内存中，单用户） ----
-        serverFactory.setUserManager(new SingleUserManager(username, password, rootDir));
+        // ---- 用户（内存中，单用户；只读模式不授予写权限） ----
+        serverFactory.setUserManager(new SingleUserManager(username, password, rootDir, readOnly));
 
         // ---- 文件系统：NativeFileSystem，根目录 = 用户 home ----
         NativeFileSystemFactory fsFactory = new NativeFileSystemFactory();
