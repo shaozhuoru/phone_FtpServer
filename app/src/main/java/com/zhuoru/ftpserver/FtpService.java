@@ -14,8 +14,6 @@ import android.os.IBinder;
 
 import androidx.annotation.Nullable;
 import androidx.core.app.NotificationCompat;
-import androidx.core.app.ServiceCompat;
-import androidx.core.content.ContextCompat;
 
 /**
  * 前台服务：承载内嵌 FTP 服务的生命周期，
@@ -164,9 +162,13 @@ public class FtpService extends Service {
                 .setOngoing(true)
                 .build();
 
-        // minSdk 25：ServiceCompat 在低版本上自动忽略 foregroundServiceType 参数
-        ServiceCompat.startForeground(this, NOTIFICATION_ID, notification,
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        // API 29+ 前台服务需声明类型；低版本使用两参重载（minSdk 25，运行时守卫）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            startForeground(NOTIFICATION_ID, notification,
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC);
+        } else {
+            startForeground(NOTIFICATION_ID, notification);
+        }
     }
 
     private void stopForegroundCompat() {
