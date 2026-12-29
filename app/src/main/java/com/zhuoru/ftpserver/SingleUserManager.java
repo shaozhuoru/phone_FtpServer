@@ -1,7 +1,13 @@
 package com.zhuoru.ftpserver;
 
+import android.util.Log;
+
+import java.net.InetAddress;
 import java.util.ArrayList;
+import java.util.HashMap;
+import java.util.Iterator;
 import java.util.List;
+import java.util.Map;
 
 import org.apache.ftpserver.ftplet.Authentication;
 import org.apache.ftpserver.ftplet.AuthenticationFailedException;
@@ -20,10 +26,33 @@ import org.apache.ftpserver.usermanager.impl.WritePermission;
  * 用户名/密码只保存在内存中（App 启动 FTP 服务时由用户输入），不落盘。
  * 只读模式（readOnly=true）下不授予 WritePermission：
  * 上传/追加/删除/改名/新建/删除目录等写操作全部被拒绝（550/450）。
+ *
+ * 防暴力破解：同一客户端 IP 连续输错密码 5 次后锁定 1 分钟
+ * （锁定期间该 IP 的所有登录尝试都被拒绝，即使密码正确）；
+ * 登录成功立即清零，锁到期自动恢复。
  */
 public class SingleUserManager implements UserManager {
 
+    private static final String TAG = "SingleUserManager";
+
+    /** 连续失败次数上限，达到后触发锁定 */
+    private static final int MAX_FAILURES = 5;
+    /** 触发锁定后的锁定时长（毫秒） */
+    private static final long LOCK_DURATION_MILLIS = 60_000L;
+    /** 未锁定记录的清理阈值：map 超过该数量时清掉 10 分钟前的旧记录 */
+    private static final int PRUNE_THRESHOLD = 64;
+    private static final long PRUNE_AGE_MILLIS = 10 * 60_000L;
+
     private User user;
+
+    /** 每个客户端 IP 的失败记录（仅在内存中，服务停止即消失） */
+    private final Map<String, FailureRecord> failuresByIp = new HashMap<>();
+
+    private static class FailureRecord {
+        int count;
+        long lockedUntil; // 0 = 未锁定
+        long lastFailure;
+    }
 
     public SingleUserManager(String username, String password, String homeDirectory, boolean readOnly) {
         BaseUser u = new BaseUser();
@@ -82,15 +111,81 @@ public class SingleUserManager implements UserManager {
             if (password == null) {
                 password = "";
             }
-            if (user != null
-                    && user.getEnabled()
-                    && user.getName().equals(name)
-                    && user.getPassword() != null
-                    && user.getPassword().equals(password)) {
-                return user;
+
+            String ipKey = clientIpKey(upa);
+            synchronized (failuresByIp) {
+                long now = System.currentTimeMillis();
+                FailureRecord rec = failuresByIp.get(ipKey);
+
+                // 锁定中：拒绝一切登录尝试（即使密码正确）
+                if (rec != null && rec.lockedUntil > now) {
+                    Log.w(TAG, "Login rejected: " + ipKey + " is locked for another "
+                            + ((rec.lockedUntil - now + 999) / 1000) + "s");
+                    throw new AuthenticationFailedException("Account temporarily locked");
+                }
+                // 锁已过期：清除记录，重新计数
+                if (rec != null && rec.lockedUntil != 0) {
+                    failuresByIp.remove(ipKey);
+                    rec = null;
+                }
+
+                boolean ok = user != null
+                        && user.getEnabled()
+                        && user.getName().equals(name)
+                        && user.getPassword() != null
+                        && user.getPassword().equals(password);
+                if (ok) {
+                    // 登录成功：清零该 IP 的失败记录
+                    failuresByIp.remove(ipKey);
+                    return user;
+                }
+
+                // 登录失败：计数，达到上限则锁定
+                if (rec == null) {
+                    rec = new FailureRecord();
+                    failuresByIp.put(ipKey, rec);
+                    pruneStaleRecords(now);
+                }
+                rec.count++;
+                rec.lastFailure = now;
+                if (rec.count >= MAX_FAILURES) {
+                    rec.lockedUntil = now + LOCK_DURATION_MILLIS;
+                    rec.count = 0;
+                    Log.w(TAG, "Too many failed logins from " + ipKey
+                            + "; locked for " + (LOCK_DURATION_MILLIS / 1000) + "s");
+                }
             }
         }
         throw new AuthenticationFailedException("Authentication failed");
+    }
+
+    /** 客户端 IP 标识（取 UserMetadata 中的远端地址；拿不到时用 "unknown" 兜底） */
+    private static String clientIpKey(UsernamePasswordAuthentication upa) {
+        try {
+            if (upa.getUserMetadata() != null) {
+                InetAddress addr = upa.getUserMetadata().getInetAddress();
+                if (addr != null) {
+                    return addr.getHostAddress();
+                }
+            }
+        } catch (Exception ignored) {
+        }
+        return "unknown";
+    }
+
+    /** map 过大时清理 10 分钟内无失败且未锁定的旧记录，防止无限增长 */
+    private void pruneStaleRecords(long now) {
+        if (failuresByIp.size() < PRUNE_THRESHOLD) {
+            return;
+        }
+        Iterator<Map.Entry<String, FailureRecord>> it = failuresByIp.entrySet().iterator();
+        while (it.hasNext()) {
+            Map.Entry<String, FailureRecord> e = it.next();
+            FailureRecord r = e.getValue();
+            if (r.lockedUntil == 0 && now - r.lastFailure > PRUNE_AGE_MILLIS) {
+                it.remove();
+            }
+        }
     }
 
     @Override
