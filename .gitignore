@@ -14,3 +14,5 @@ local.properties
 # 其它
 *.log
 .DS_Store
+# 发布用 APK（手动附加到 Release，不入库）
+FtpServer-*-debug.apk
